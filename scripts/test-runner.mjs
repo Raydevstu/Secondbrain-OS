@@ -180,7 +180,7 @@ function startServer(env, logFile) {
   }
   const fd = openSync(logFile, "a");
   const child = spawn(process.execPath, args, {
-    cwd: ROOT, env: serverEnv, stdio: ["ignore", fd, fd], detached: !IS_WIN, windowsHide: true,
+    cwd: ROOT, env: serverEnv, stdio: ["ignore", fd, fd], detached: !IS_WIN, windowsHide: true, shell: true,
   });
   closeSync(fd);
   children.add(child);
@@ -229,7 +229,7 @@ async function startRealtime() {
   const child = spawn("bun", ["index.ts"], {
     cwd: dir,
     env: { ...process.env, PORT: String(REALTIME_PORT), REALTIME_PORT: String(REALTIME_PORT) },
-    stdio: ["ignore", fd, fd], detached: !IS_WIN, windowsHide: true,
+    stdio: ["ignore", fd, fd], detached: !IS_WIN, windowsHide: true, shell: true,
   });
   closeSync(fd);
   children.add(child);
