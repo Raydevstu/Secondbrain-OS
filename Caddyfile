@@ -1,23 +1,36 @@
-:81 {
-	@transform_port_query {
-		query XTransformPort=*
+# Caddyfile — S7: local-only reverse proxy for Brain OS.
+#
+# Binds to loopback by default, and ?XTransformPort= can only reach the
+# realtime service (previously it forwarded to ANY localhost port).
+#
+# Environment (read when Caddy starts):
+#   CADDY_BIND     default 127.0.0.1  (use 0.0.0.0 only behind a firewall/VPN,
+#                                      with an owner account and BRAIN_ALLOWED_HOSTS)
+#   CADDY_PORT     default 81
+#   APP_PORT       default 3000
+#   REALTIME_PORT  default 3003
+
+:{$CADDY_PORT:81} {
+	bind {$CADDY_BIND:127.0.0.1}
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		-Server
 	}
 
-	handle @transform_port_query {
-		reverse_proxy localhost:{query.XTransformPort} {
-			header_up Host {host}
-			header_up X-Forwarded-For {remote_host}
-			header_up X-Forwarded-Proto {scheme}
-			header_up X-Real-IP {remote_host}
-		}
+	@realtime query XTransformPort={$REALTIME_PORT:3003}
+	handle @realtime {
+		reverse_proxy 127.0.0.1:{$REALTIME_PORT:3003}
+	}
+
+	@otherPort query XTransformPort=*
+	handle @otherPort {
+		respond "Port not allowed" 403
 	}
 
 	handle {
-		reverse_proxy localhost:3000 {
-			header_up Host {host}
-			header_up X-Forwarded-For {remote_host}
-			header_up X-Forwarded-Proto {scheme}
-			header_up X-Real-IP {remote_host}
-		}
+		reverse_proxy 127.0.0.1:{$APP_PORT:3000}
 	}
 }

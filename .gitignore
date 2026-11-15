@@ -66,4 +66,8 @@ prompt
 
 server.log
 # Skills directory
-/skills/
+/skills/# --- A1: throwaway test databases, server logs, fixtures
+/.test/
+
+# --- A5: the `local-*` rule above also matched src/app/local-pin/; re-include it
+!src/app/local-pin/

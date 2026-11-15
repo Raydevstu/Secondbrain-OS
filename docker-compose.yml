@@ -1,37 +1,37 @@
 services:
-  brain-os:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: project-brain-os
-    restart: unless-stopped
-    ports:
-      - "3001:3000"
-    environment:
-      NODE_ENV: production
-      DATABASE_URL: file:/app/db/custom.db
-      PORT: "3000"
-      HOSTNAME: 0.0.0.0
-    volumes:
-      - brain_db:/app/db
-      - brain_logs:/app/logs
-      - brain_vault:/app/ProjectBrainVault
-      - type: bind
-        source: D:/Projects/GLM CORTEXT ORCASTRATOR
-        target: /projects/cortex
-        read_only: true
-      - type: bind
-        source: D:/Projects/OBA Ultimate
-        target: /projects/oba
-        read_only: true
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
-
-volumes:
-  brain_db:
-  brain_logs:
-  brain_vault:
+   brain-os:
+     build:
+       context: .
+       dockerfile: Dockerfile
+     container_name: project-brain-os
+     restart: unless-stopped
+     ports:
+       # S1: publish on the host's loopback interface only — never on the LAN.
+       - "127.0.0.1:3001:3000"
+     environment:
+       NODE_ENV: production
+       DATABASE_URL: file:/app/db/custom.db
+       PORT: "3000"
+       # 0.0.0.0 applies inside the container only; the port mapping above is the boundary.
+       HOSTNAME: 0.0.0.0
+       # S2: project scans are confined to the read-only mounts below.
+       BRAIN_SCAN_ROOTS: /projects
+     volumes:
+       - brain_db:/app/db
+       - brain_logs:/app/logs
+       - brain_vault:/app/ProjectBrainVault
+       # Host paths come from a .env file next to this compose file, e.g.:
+       #   CORTEX_SCAN_ROOT=D:/Projects/GLM CORTEXT ORCASTRATOR
+       #   OBA_SCAN_ROOT=D:/Projects/OBA Ultimate
+       - "${CORTEX_SCAN_ROOT:-./scan-roots/cortex}:/projects/cortex:ro"
+       - "${OBA_SCAN_ROOT:-./scan-roots/oba}:/projects/oba:ro"
+     healthcheck:
+       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+       interval: 30s
+       timeout: 5s
+       retries: 3
+       start_period: 20s
+ volumes:
+   brain_db:
+   brain_logs:
+   brain_vault:

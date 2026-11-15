@@ -1,16 +1,7 @@
-# Project Brain OS — CI/CD (blueprint "Continuous Integration and Continuous
-# Deployment", adapted to this self-hosted appliance).
-#
-# Differences from the blueprint's conceptual Vercel YAML, all deliberate:
-#   - npm (this repo has package-lock.json), not yarn
-#   - `npx prisma generate` before build (the client must exist for next build)
-#   - the TEST stage is REAL: the standalone server boots against a fresh SQLite
-#     database and the full 10-suite regression board (273+ checks) runs against it
-#     via `npm run test` (test:regression + test:trust umbrella)
-#   - no Vercel deploy step: this deployment target is Docker/self-hosted
-#     (Vercel would also break the local-first vault + SQLite contract);
-#     the Docker image IS the deployable artifact (blueprint "Artifact Generation")
-#   - rollback = re-deploy a previous image tag (see docs/DEPLOYMENT.md)
+# Project Brain OS — CI/CD (self-hosted appliance; Docker image is the artifact).
+# TEST stage: scripts/test-runner.mjs pushes the schema into throwaway SQLite
+# files, boots the standalone server on 127.0.0.1 per group, and runs the
+# regression board + security suite. Rollback = re-deploy a previous image tag.
 
 name: Brain OS CI
 
@@ -22,6 +13,8 @@ on:
       - "prisma/**"
       - "public/**"
       - "scripts/**"
+      - "mini-services/**"
+      - "Caddyfile"
       - "package.json"
       - "package-lock.json"
       - "next.config.ts"
@@ -38,7 +31,7 @@ concurrency:
 
 jobs:
   build_test_verify:
-    name: Build · Lint · Type-check · Regression board
+    name: Build · Lint · Type-check · Regression + security
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -54,50 +47,31 @@ jobs:
       - name: Install Dependencies (frozen lockfile)
         run: npm ci
 
-      - name: Lint (strict guardrails — failure halts the pipeline)
-        run: npm run lint
-
-      - name: Type Check (strict tsc — failure halts the pipeline)
-        run: npm run type-check
-
       - name: Generate Prisma Client
         run: npx prisma generate
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type Check
+        run: npm run type-check
 
       - name: Build Next.js Application (standalone artifact)
         run: npm run build
 
-      - name: Prepare Database (SQLite via Prisma)
-        run: npx prisma db push --skip-generate
-
-      - name: Boot Production Server
-        run: |
-          NODE_ENV=production node .next/standalone/server.js &
-          echo $! > server.pid
-          for i in $(seq 1 60); do
-            curl -sf http://localhost:3000/api/health > /dev/null && break
-            sleep 1
-          done
-          curl -sf http://localhost:3000/api/health
-
-      - name: Run Full Regression Board (10 suites, 273+ checks)
-        run: npm run test
+      - name: Regression board + security suite (throwaway databases)
+        run: npm run test -- --server=standalone
 
       - name: Collect Logs on Failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: brain-os-logs
+          name: brain-os-test-artifacts
           path: |
+            .test/
             logs/
-            dev.log
-            server.log
           if-no-files-found: ignore
           retention-days: 7
-
-      - name: Stop Server
-        if: always()
-        run: |
-          if [ -f server.pid ]; then kill "$(cat server.pid)" || true; fi
 
   docker_artifact:
     name: Build Docker Artifact (deployable image)
@@ -115,17 +89,8 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          push: false # registry push activates when DOCKERHUB_USERNAME/DOCKERHUB_TOKEN secrets exist
+          push: false
           load: true
           tags: brain-os:ci-${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-      # To publish, add registry credentials as repo secrets and uncomment:
-      # - name: Login to Docker Hub
-      #   uses: docker/login-action@v3
-      #   with:
-      #     username: ${{ secrets.DOCKERHUB_USERNAME }}
-      #     password: ${{ secrets.DOCKERHUB_TOKEN }}
-      # - name: Push Image
-      #   run: docker tag brain-os:ci-${{ github.sha }} <registry>/brain-os:${{ github.ref_name }} && docker push <registry>/brain-os:${{ github.ref_name }}
