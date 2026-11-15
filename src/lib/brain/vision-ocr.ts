@@ -71,7 +71,7 @@
          method: "POST",
          headers: {
            "Content-Type": "application/json",
-           Authorization: *** ${target.key}`,
+           Authorization: `Bearer ${target.key}`,
          },
          body: JSON.stringify({
            model,
